@@ -1,21 +1,30 @@
-name: Build Jogo
+name: Build PS2 Homebrew
 
 on:
   push:
     branches: [ "**" ]
-  pull_request:
-    branches: [ "**" ]
+  workflow_dispatch:
 
 jobs:
-  build:
+  build-ps2:
     runs-on: ubuntu-latest
+    container:
+      image: ps2dev/ps2dev:latest
 
     steps:
-      - name: Baixar codigo do repositorio
+      - name: Baixar codigo
         uses: actions/checkout@v4
 
-      - name: Instalar compilador e make
-        run: sudo apt-get update && sudo apt-get install -y build-essential
+      - name: Compilar ELF para PS2
+        run: |
+          ee-gcc -D_EE -O2 -G0 -Wall main.c -o jurassic_rebirth.elf -lc -lkernel
 
-      - name: Compilar com Makefile
-        run: make
+      - name: Empacotar em ZIP
+        run: |
+          zip -j ps2-homebrew.zip jurassic_rebirth.elf
+
+      - name: Disponibilizar ZIP para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: jurassic-rebirth-ps2-elf
+          path: ps2-homebrew.zip
