@@ -28,12 +28,8 @@ jobs:
             main.c -o jurassic_rebirth.elf \
             -ldebug -lpad -lc -lkernel
 
-      - name: Empacotar em ZIP
-        run: |
-          zip -j ps2-homebrew.zip jurassic_rebirth.elf
-
-      - name: Disponibilizar ZIP para download
+      - name: Disponibilizar ELF para download
         uses: actions/upload-artifact@v4
         with:
           name: jurassic-rebirth-ps2-elf
-          path: ps2-homebrew.zip
+          path: jurassic_rebirth.elf
