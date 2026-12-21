@@ -17,13 +17,16 @@ jobs:
 
       - name: Compilar ELF para PS2
         run: |
-          env
-          ls -la /usr/local/ps2dev || true
-          find / -name "*ee*gcc*" -o -name "*ps2*gcc*" 2>/dev/null || true
           export PS2DEV=/usr/local/ps2dev
           export PS2SDK=$PS2DEV/ps2sdk
           export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2SDK/bin
-          ee-gcc -D_EE -O2 -G0 -Wall main.c -o jurassic_rebirth.elf -lc -lkernel
+          GCC=$(which mips64r5900el-ps2-elf-gcc || which ee-gcc)
+          echo "Usando compilador: $GCC"
+          $GCC -D_EE -O2 -G0 -Wall \
+            -I$PS2SDK/ee/include -I$PS2SDK/common/include \
+            -L$PS2SDK/ee/lib \
+            main.c -o jurassic_rebirth.elf \
+            -ldebug -lpad -lc -lkernel
 
       - name: Empacotar em ZIP
         run: |
