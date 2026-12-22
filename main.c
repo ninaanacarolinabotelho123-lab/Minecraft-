@@ -48,15 +48,20 @@ static int pad_setup(void)
         printf("pad: padPortOpen falhou\n");
         return -2;
     }
-    do {
+    /* espera o controle ficar pronto, mas sem travar se nao houver controle */
+    for (int i = 0; i < 2000000; i++) {
         state = padGetState(0, 0);
-    } while (state != PAD_STATE_STABLE && state != PAD_STATE_FINDCTP1);
+        if (state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1) break;
+    }
     return 0;
 }
 
 static u32 pad_read(void)
 {
     struct padButtonStatus status;
+    int st = padGetState(0, 0);
+    if (st != PAD_STATE_STABLE && st != PAD_STATE_FINDCTP1)
+        return 0;
     if (padRead(0, 0, &status) == 0)
         return 0;
     return 0xffff ^ status.btns;   /* 1 = apertado */
@@ -674,18 +679,22 @@ static void new_game(void)
 #define RGB(r, g, b) GS_SETREG_RGBAQ((r), (g), (b), 0x80, 0x00)
 #define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r), (g), (b), (a), 0x00)
 #define R(x, y, w, h, r, g, b) rect(gs, (x), (y), (w), (h), RGB(r, g, b))
-#define CW(scale) (16.0f * (scale) * 0.95f)
+#define CW(scale) (16.0f * (scale) * 0.95f)   /* largura de caractere usada no layout */
+#define FONT_K 0.667f                          /* a fonte real do gsKit e ~1.5x mais larga */
 
 static GSFONTM *font;
 
 static void rect(GSGLOBAL *gs, float x, float y, float w, float h, u64 color)
 {
+    /* cor opaca: sem blend (mais seguro); so sombras usam transparencia */
+    gs->PrimAlphaEnable = (((color >> 24) & 0xff) != 0x80) ? GS_SETTING_ON : GS_SETTING_OFF;
     gsKit_prim_sprite(gs, x, y, x + w, y + h, 1, color);
 }
 
 static void text(GSGLOBAL *gs, float x, float y, float scale, u64 color, const char *s)
 {
-    gsKit_fontm_print_scaled(gs, font, x, y, 3, scale, color, s);
+    gs->PrimAlphaEnable = GS_SETTING_ON;   /* o texto precisa de transparencia */
+    gsKit_fontm_print_scaled(gs, font, x, y, 3, scale * FONT_K, color, s);
 }
 
 static void text_c(GSGLOBAL *gs, float y, float scale, u64 color, const char *s)
@@ -1011,6 +1020,7 @@ static void draw_pause(GSGLOBAL *gs)
 static void draw_title(GSGLOBAL *gs)
 {
     float W = gs->Width;
+    gsKit_clear(gs, RGB(0x10, 0x12, 0x2a));
     /* ceu em faixas (por do sol) */
     for (int i = 0; i < 12; i++) {
         int rr = 0x1a + i * 18, gg = 0x2a + i * 9, bb = 0x5a + (i < 6 ? i * 6 : (11 - i) * 6);
@@ -1056,11 +1066,8 @@ int main(void)
 {
     SifInitRpc(0);
 
-    /* fila de desenho grande: a cena tem varios centenas de sprites por quadro */
-    GSGLOBAL *gs = gsKit_init_global_custom(1024 * 1024, 1024 * 64);
-    gs->PSM = GS_PSM_CT24;
-    gs->ZBuffering = GS_SETTING_OFF;
-    gs->DoubleBuffering = GS_SETTING_ON;
+    /* configuracao padrao do gsKit (Z-buffer e double buffer ligados), igual aos exemplos oficiais */
+    GSGLOBAL *gs = gsKit_init_global();
     gs->PrimAlphaEnable = GS_SETTING_ON;   /* texto e sombras */
 
     dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC, D_CTRL_STD_OFF,
@@ -1068,6 +1075,7 @@ int main(void)
     dmaKit_chan_init(DMA_CHANNEL_GIF);
     gsKit_init_screen(gs);
     gsKit_mode_switch(gs, GS_ONESHOT);
+    gsKit_set_primalpha(gs, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
 
     font = gsKit_init_fontm();
     gsKit_fontm_upload(gs, font);
