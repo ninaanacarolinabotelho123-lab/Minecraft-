@@ -1,10 +1,9 @@
-name: Build PS2 ELF
+name: Build PS2 ELF (do ZIP)
 
 on:
   push:
     branches: [main, master]
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -14,15 +13,31 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar o codigo
+      - name: Baixar o repositorio
         uses: actions/checkout@v4
+
+      - name: Extrair o ZIP
+        run: |
+          ZIP=$(ls *.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP" ]; then
+            echo "Extraindo $ZIP"
+            rm -rf jogo && mkdir jogo
+            unzip -q "$ZIP" -d jogo
+          else
+            echo "Nenhum ZIP na raiz, usando os arquivos do repositorio"
+            mkdir jogo && cp -r . jogo/ 2>/dev/null || true
+          fi
+          MK=$(find jogo -name Makefile -not -path '*/.git/*' | head -n 1)
+          test -n "$MK" || { echo "Makefile nao encontrado"; exit 1; }
+          echo "SRC=$(dirname "$MK")" >> "$GITHUB_ENV"
 
       - name: Compilar com o toolchain ps2dev
         run: |
           docker run --rm \
-            -v "$PWD":/src -w /src \
+            -v "$PWD/$SRC":/src -w /src \
             ps2dev/ps2dev:latest \
             sh -c "apk add --no-cache make && make clean && make"
+          cp "$SRC/meujogo.elf" meujogo.elf
 
       - name: Guardar o ELF como artefato
         uses: actions/upload-artifact@v4
